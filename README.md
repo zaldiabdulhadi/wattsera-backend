@@ -33,7 +33,7 @@ Backend server berbasis Flask untuk sistem monitoring energi IoT (sensor PZEM-00
 - Flask (`pip install -r requirements.txt`)
 
 ### 2. Konfigurasi Environment (`API_KEY`)
-Server memerlukan `API_KEY` untuk mengamankan endpoint `POST` dari ESP32. Buat kunci acak:
+Server memerlukan `API_KEY` saat startup. Aktifkan `REQUIRE_KEY_POST=1` agar collector memeriksa kunci pada setiap `POST` dari ESP32. Gunakan perintah berikut untuk membuat kunci acak.
 ```bash
 export API_KEY=$(python3 -c "import secrets; print(secrets.token_hex(16))")
 ```
@@ -49,6 +49,16 @@ export API_KEY="your_secret_key"
 export DATASET_CSV=auto   # Opsional: 'auto' untuk mode demo CSV, atau 'off' untuk SQLite (data.db)
 python3 app.py
 ```
+
+Untuk collector live di homelab, masukkan pengaturan berikut ke environment container. Gunakan `API_KEY` yang sama pada ESP32.
+
+```dotenv
+REQUIRE_KEY_POST=1
+AUTO_EXPORT_CSV=0
+DATASET_CSV=off
+```
+
+`REQUIRE_KEY_POST` secara default `0` agar firmware lama tetap bisa mengirim. `AUTO_EXPORT_CSV` secara default `1` agar mode SQLite tetap membuat ulang `pzem.csv` saat startup dan setiap sampel diterima. Dengan `AUTO_EXPORT_CSV=0`, ekspor manual lewat `export_csv.py` tetap tersedia. Di mode dataset CSV baca-saja, ekspor otomatis selalu dilewati.
 
 ---
 

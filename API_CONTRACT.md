@@ -191,7 +191,8 @@ Error:
 
 Auth:
 
-- `REQUIRE_KEY_POST = False`, jadi POST sekarang terbuka.
+- Set `REQUIRE_KEY_POST=1` di environment untuk mewajibkan API key pada POST.
+  Default-nya `0` untuk firmware lama.
 - Kalau diaktifkan, server menerima `Authorization: Bearer <key>`,
   `x-api-key`, `apikey`, atau `?api_key=`.
 - GET sengaja terbuka (tanpa key) supaya aplikasi bisa menemukan collector

@@ -9,7 +9,7 @@ Jalanin:
     python app.py
 
 Endpoint:
-    POST /api/data              -> dipanggil ESP32 (wajib API key)
+    POST /api/data              -> dipanggil ESP32 (wajib API key jika REQUIRE_KEY_POST=1)
     GET  /api/data              -> liat data terakhir (tanpa key)
                                   ?limit=500&before_id=123 buat ambil halaman
                                   riwayat yang lebih lama
@@ -28,10 +28,9 @@ Mode dataset CSV:
     bawaan; pakai `DATASET_CSV=off ./server/run.sh` untuk kembali ke data.db.
 
 Soal kunci pada GET:
-    POST wajib key karena itu satu-satunya jalur yang menulis ke `data.db`, jadi
-    siapa pun yang bisa menyalin saja tidak akan mengarang pengukuran. GET hanya
-    membaca, dan hanya dari perangkat yang sudah terhubung ke WiFi rumah yang
-    sama, jadi membukanya membuat aplikasi bisa menemukan collector-nya sendiri
+    Aktifkan REQUIRE_KEY_POST=1 untuk melindungi satu-satunya jalur yang menulis
+    ke `data.db`. Pada jaringan lokal, akses baca GET memungkinkan aplikasi
+    menemukan collector-nya sendiri
     tanpa pengguna mengetik URL dan api_key. Kalau suatu saat GET perlu ditutup
     lagi, titik baliknya cuma `key_valid()` di `latest()`.
 """
@@ -65,8 +64,23 @@ if not API_KEY:
     )
 DB_PATH = os.environ.get("DB_PATH", "data.db")
 
-# False = ESP32 boleh POST tanpa header key (firmware lama).
-REQUIRE_KEY_POST = False
+
+def _env_flag(name, default):
+    value = os.environ.get(name)
+    if value is None:
+        return default
+
+    value = value.strip().lower()
+    if value in {"1", "true", "on"}:
+        return True
+    if value in {"0", "false", "off"}:
+        return False
+    raise SystemExit(f"{name} harus bernilai 1/0, true/false, atau on/off.")
+
+
+# Firmware lama bisa POST tanpa key jika pemeriksaan belum diaktifkan.
+REQUIRE_KEY_POST = _env_flag("REQUIRE_KEY_POST", False)
+AUTO_EXPORT_CSV = _env_flag("AUTO_EXPORT_CSV", True)
 
 # Penanda yang dibaca aplikasi saat mencari collector di jaringan.
 #
@@ -306,10 +320,11 @@ def receive():
         [now, *values],
     )
     db.commit()
-    try:
-        export_rows(DB_PATH, os.path.join(os.path.dirname(__file__), "pzem.csv"))
-    except Exception as e:
-        print(f"Gagal update pzem.csv: {e}", flush=True)
+    if AUTO_EXPORT_CSV:
+        try:
+            export_rows(DB_PATH, os.path.join(BASE_DIR, "pzem.csv"))
+        except Exception as e:
+            print(f"Gagal update pzem.csv: {e}", flush=True)
     print(f"[{now}] {dict(zip(FIELDS, values))}")
     return jsonify(status="ok", saved_at=now), 201
 
@@ -412,10 +427,11 @@ def _startup():
         return
 
     init_db()
-    try:
-        export_rows(DB_PATH, os.path.join(BASE_DIR, "pzem.csv"))
-    except Exception:
-        pass
+    if AUTO_EXPORT_CSV:
+        try:
+            export_rows(DB_PATH, os.path.join(BASE_DIR, "pzem.csv"))
+        except Exception:
+            pass
 
 
 _startup()
