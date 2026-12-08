@@ -5,7 +5,6 @@ __pycache__/
 *.pyd
 
 # Database
-data.db
 data.db-journal
 
 # Local CSV / Analysis / Experimental files & scripts
@@ -17,5 +16,4 @@ pzem_anomaly.svg
 inject_anomalies.py
 plot_anomalies.py
 validate_pzem.py
-export_csv.py
 ANOMALY_DATASET.md
