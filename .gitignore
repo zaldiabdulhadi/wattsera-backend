@@ -1,8 +1,21 @@
-data.db
-data.db-*
-*.pyc
+# Python / Cache
 __pycache__/
-.env
-.venv/
-venv/
-.DS_Store
+*.pyc
+*.pyo
+*.pyd
+
+# Database
+data.db
+data.db-journal
+
+# Local CSV / Analysis / Experimental files & scripts
+pzem.csv
+pzem_anomaly.csv
+pzem_labels.csv
+pzem_anomaly.html
+pzem_anomaly.svg
+inject_anomalies.py
+plot_anomalies.py
+validate_pzem.py
+export_csv.py
+ANOMALY_DATASET.md
