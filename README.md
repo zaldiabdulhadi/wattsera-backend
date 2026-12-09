@@ -46,7 +46,7 @@ Gunakan skrip pembantu `run.sh`:
 Atau manual:
 ```bash
 export API_KEY="your_secret_key"
-export DATASET_CSV=auto   # Opsional: 'auto' untuk mode demo CSV, atau 'off' untuk SQLite (data.db)
+export DATASET_CSV=off    # 'off' = pakai SQLite (data.db, inferensi aktif). 'auto' = demo CSV read-only
 python3 app.py
 ```
 

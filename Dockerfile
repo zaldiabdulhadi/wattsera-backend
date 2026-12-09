@@ -11,6 +11,6 @@ EXPOSE 5000
 
 ENV PORT=5000
 ENV DB_PATH=/app/data.db
-ENV DATASET_CSV=auto
+ENV DATASET_CSV=off
 
 CMD ["./run.sh"]

@@ -38,12 +38,23 @@ Soal kunci pada GET:
 import csv
 import glob
 import hmac
+import json
 import os
 import sqlite3
 from datetime import datetime
 
 from flask import Flask, g, jsonify, request
 from export_csv import export_rows
+
+# Optional anomaly model (fail-soft): load once at startup.
+_anomaly_model = None
+try:
+    from model.inference import AnomalyModel, DEFAULT_ARTIFACT as _ANOMALY_ARTIFACT
+    _anomaly_model = AnomalyModel(_ANOMALY_ARTIFACT)
+    print(f"[model] anomaly model loaded ({_anomaly_model.model_version})", flush=True)
+except Exception as _e:
+    _anomaly_model = None
+    print(f"[model] anomaly model not available: {_e}", flush=True)
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -73,6 +84,14 @@ REQUIRE_KEY_POST = False
 SERVICE_NAME = "wattserra-collector"
 
 FIELDS = ["voltage", "current", "power", "energy", "frequency", "pf"]
+FIELD_ALIASES = {
+    "voltage": ["voltage", "tegangan", "voltage_v", "tegangan_v"],
+    "current": ["current", "arus", "current_a", "arus_a"],
+    "power": ["power", "daya", "power_w", "daya_w"],
+    "energy": ["energy", "energi", "energy_kwh", "energy_kwh"],
+    "frequency": ["frequency", "frekuensi", "frequency_hz", "frekuensi_hz"],
+    "pf": ["pf", "power_factor"],
+}
 
 # Kolom CSV kanonik (lihat `export_csv.py`) -> nama field JSON aplikasi.
 CSV_COLUMNS = [
@@ -192,9 +211,26 @@ def init_db():
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 created_at TEXT NOT NULL,
                 voltage REAL, current REAL, power REAL,
-                energy REAL, frequency REAL, pf REAL
+                energy REAL, frequency REAL, pf REAL,
+                anomaly_json TEXT
             )"""
         )
+        cols = {r[1] for r in db.execute("PRAGMA table_info(pzem)").fetchall()}
+        if "anomaly_json" not in cols:
+            db.execute("ALTER TABLE pzem ADD COLUMN anomaly_json TEXT")
+
+
+def _row_to_dict(row):
+    d = dict(row)
+    raw = d.pop("anomaly_json", None)
+    anomaly = None
+    if raw:
+        try:
+            anomaly = json.loads(raw)
+        except Exception:
+            anomaly = None
+    d["anomaly"] = anomaly
+    return d
 
 
 # ---------- Auth ----------
@@ -248,6 +284,9 @@ def health():
     if CSV_MODE:
         rows = _csv_rows()
         newest = rows[0] if rows else None
+        model_info = {"enabled": _anomaly_model is not None}
+        if _anomaly_model is not None:
+            model_info["version"] = _anomaly_model.model_version
         return jsonify(
             status="ok",
             service=SERVICE_NAME,
@@ -256,15 +295,20 @@ def health():
             source="csv",
             dataset=os.path.basename(CSV_PATH),
             read_only=True,
+            model=model_info,
         )
 
     newest = get_db().execute("SELECT MAX(id), MAX(created_at) FROM pzem").fetchone()
+    model_info = {"enabled": _anomaly_model is not None}
+    if _anomaly_model is not None:
+        model_info["version"] = _anomaly_model.model_version
     return jsonify(
         status="ok",
         service=SERVICE_NAME,
         rows=newest["MAX(id)"] or 0,
         last_seen=newest["MAX(created_at)"],
         source="database",
+        model=model_info,
     )
 
 
@@ -284,29 +328,53 @@ def receive():
     if not isinstance(body, dict):
         return jsonify(error="Body harus JSON"), 400
 
-    missing = [f for f in FIELDS if f not in body]
-    if missing:
-        return jsonify(error="Field kurang", missing=missing), 422
+    values = []
+    missing = []
+    for f in FIELDS:
+        aliases = FIELD_ALIASES.get(f, [f])
+        val = None
+        for alias in aliases:
+            if alias in body:
+                val = body[alias]
+                break
+        if val is None:
+            missing.append(f)
+        else:
+            try:
+                values.append(float(val))
+            except (TypeError, ValueError):
+                return jsonify(error=f"Field {f} (nilai: {val}) harus angka"), 422
 
-    try:
-        values = [float(body[f]) for f in FIELDS]
-    except (TypeError, ValueError):
-        return jsonify(error="Semua field harus angka"), 422
+    if missing:
+        return jsonify(error="Field kurang", missing=missing, received_keys=list(body.keys())), 422
+
+    reading = dict(zip(FIELDS, values))
+    anomaly_json = None
+    if _anomaly_model is not None:
+        try:
+            result = _anomaly_model.score_reading(reading)
+            if isinstance(result, dict) and result.get("is_anomaly") is not None:
+                anomaly_json = json.dumps(result, ensure_ascii=False)
+        except Exception as e:
+            print(f"[model] scoring failed (fail-soft): {e}", flush=True)
 
     now = datetime.now().isoformat(timespec="seconds")
     db = get_db()
     db.execute(
-        "INSERT INTO pzem (created_at, voltage, current, power, energy, frequency, pf) "
-        "VALUES (?,?,?,?,?,?,?)",
-        [now, *values],
+        "INSERT INTO pzem (created_at, voltage, current, power, energy, frequency, pf, anomaly_json) "
+        "VALUES (?,?,?,?,?,?,?,?)",
+        [now, *values, anomaly_json],
     )
     db.commit()
     try:
         export_rows(DB_PATH, os.path.join(os.path.dirname(__file__), "pzem.csv"))
     except Exception as e:
         print(f"Gagal update pzem.csv: {e}", flush=True)
-    print(f"[{now}] {dict(zip(FIELDS, values))}")
-    return jsonify(status="ok", saved_at=now), 201
+    print(f"[{now}] {reading}")
+    resp = {"status": "ok", "saved_at": now}
+    if anomaly_json:
+        resp["anomaly"] = json.loads(anomaly_json)
+    return jsonify(resp), 201
 
 
 @app.route("/api/data", methods=["GET"])
@@ -333,7 +401,7 @@ def latest():
     sql += " ORDER BY id DESC LIMIT ?"
     params.append(limit)
     rows = get_db().execute(sql, params).fetchall()
-    return jsonify([dict(r) for r in rows])
+    return jsonify([_row_to_dict(r) for r in rows])
 
 
 def cell(row, key, spec):

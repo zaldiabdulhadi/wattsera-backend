@@ -22,8 +22,8 @@ fi
 export API_KEY
 export DB_PATH="${DB_PATH:-$PWD/data.db}"
 export PORT="${PORT:-5000}"
-# Bawaan: sajikan dataset anomali CSV terbaru supaya aplikasi langsung memuat
-# contoh data yang punya anomali. `DATASET_CSV=off` mengembalikan mode data.db.
+# Bawaan: mode database (data.db) + inferensi anomali aktif.
+# Set DATASET_CSV=auto untuk menyajikan dataset CSV demo (baca-saja).
 export DATASET_CSV="${DATASET_CSV:-off}"
 
 if command -v python3 >/dev/null 2>&1; then
