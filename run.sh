@@ -30,7 +30,7 @@ export DB_PATH="${DB_PATH:-$PWD/data.db}"
 export PORT="${PORT:-5000}"
 # Bawaan: sajikan dataset anomali CSV terbaru supaya aplikasi langsung memuat
 # contoh data yang punya anomali. `DATASET_CSV=off` mengembalikan mode data.db.
-export DATASET_CSV="${DATASET_CSV:-auto}"
+export DATASET_CSV="${DATASET_CSV:off}"
 
 if command -v python3 >/dev/null 2>&1; then
   PYTHON=python3
