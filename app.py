@@ -58,11 +58,6 @@ app = Flask(__name__)
 # sekali. Server juga lebih mudah salah diagnosa karena berhenti saat start
 # dengan pesan jelas, bukan diam-diam menerima semua permintaan.
 API_KEY = os.environ.get("API_KEY", "").strip()
-if not API_KEY:
-    raise SystemExit(
-        "API_KEY belum di-set. Jalankan:\n"
-        "  export API_KEY=$(python -c \"import secrets; print(secrets.token_hex(16))\")"
-    )
 DB_PATH = os.environ.get("DB_PATH", "data.db")
 
 # False = ESP32 boleh POST tanpa header key (firmware lama).

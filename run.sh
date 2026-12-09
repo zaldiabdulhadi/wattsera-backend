@@ -16,13 +16,7 @@ if [[ -z "${API_KEY:-}" && -f ../.env.local ]]; then
 fi
 
 if [[ -z "${API_KEY:-}" ]]; then
-  cat >&2 <<'EOF'
-API_KEY belum di-set.
-Jalankan:
-  export API_KEY=$(python3 -c "import secrets; print(secrets.token_hex(16))")
-atau isi baris API_KEY di .env.local.
-EOF
-  exit 1
+  API_KEY=""
 fi
 
 export API_KEY
@@ -30,7 +24,7 @@ export DB_PATH="${DB_PATH:-$PWD/data.db}"
 export PORT="${PORT:-5000}"
 # Bawaan: sajikan dataset anomali CSV terbaru supaya aplikasi langsung memuat
 # contoh data yang punya anomali. `DATASET_CSV=off` mengembalikan mode data.db.
-export DATASET_CSV="${DATASET_CSV:off}"
+export DATASET_CSV="${DATASET_CSV:-off}"
 
 if command -v python3 >/dev/null 2>&1; then
   PYTHON=python3
