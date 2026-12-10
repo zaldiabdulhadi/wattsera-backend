@@ -17,3 +17,6 @@ inject_anomalies.py
 plot_anomalies.py
 validate_pzem.py
 ANOMALY_DATASET.md
+
+# Backfill log
+backfill.log

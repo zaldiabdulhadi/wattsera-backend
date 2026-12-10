@@ -45,4 +45,16 @@ else
 fi
 echo
 
+# Backfill otomatis skor anomali untuk baris lama (idempotent, hanya anomaly_json IS NULL).
+# Jalan di background supaya server tetap langsung start; log ke backfill.log.
+# Data baru yang masuk via POST tetap diskor langsung oleh app.py.
+case "${DATASET_CSV:-off}" in
+  off|0|false|db|"")
+    if [[ -f "${DB_PATH}" && -f "$PWD/backfill_anomalies.py" ]]; then
+      echo "Backfill : jalan di background (log: $PWD/backfill.log)"
+      "$PYTHON" -u backfill_anomalies.py >> "$PWD/backfill.log" 2>&1 &
+    fi
+    ;;
+esac
+
 exec "$PYTHON" app.py
